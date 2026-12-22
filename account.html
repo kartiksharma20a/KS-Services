@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Your account | KS Services</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=DM+Sans:wght@400;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="/favicon.png">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"DM Sans",Arial,sans-serif;background:#fff;color:#171717;line-height:1.5}
+header{padding:18px 24px}
+header a{color:#5e20a5;text-decoration:none;font:800 22px "Bricolage Grotesque",Arial,sans-serif}
+main{width:min(520px,100% - 40px);margin:24px auto 56px}
+h1{font:800 clamp(34px,9vw,52px)/1.1 "Bricolage Grotesque",Arial,sans-serif;letter-spacing:-.02em}
+#sub{color:#6b6b6b;font-size:18px;margin:8px 0 24px}
+label{display:block;font-weight:700;margin-bottom:6px}
+[data-f]{position:relative;margin-bottom:14px}
+input{width:100%;padding:18px 20px;border:1px solid #ddd;border-radius:14px;font:inherit;font-size:17px}
+#eye{position:absolute;right:12px;bottom:17px;background:none;border:0;color:#666}
+button{font:inherit;font-weight:700;cursor:pointer}
+.main{width:100%;margin-top:14px;padding:20px;font-size:18px;background:#8a2be2;color:#fff;border:0;border-radius:16px}
+.main:disabled{opacity:.6}
+.links{text-align:center;margin-top:24px;color:#6b6b6b}
+.link{background:none;border:0;border-bottom:3px solid #8a2be2;margin:8px}
+:focus-visible{outline:3px solid #8a2be2;outline-offset:3px}
+#msg{margin-top:16px;font-weight:700}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><a href="index.html">KS Services</a></header>
+<main>
+  <h1 id="title"></h1>
+  <p id="sub"></p>
+  <form id="form">
+    <div data-f="fullname"><label for="fullname">Full name</label><input id="fullname" autocomplete="name" placeholder="Full name"></div>
+    <div data-f="address1"><label for="address1">Address line 1</label><input id="address1" autocomplete="address-line1" placeholder="Street address"></div>
+    <div data-f="address2"><label for="address2">Address line 2 (optional)</label><input id="address2" autocomplete="address-line2" placeholder="Unit, apartment etc."></div>
+    <div data-f="city"><label for="city">City</label><input id="city" autocomplete="address-level2" placeholder="City"></div>
+    <div data-f="postcode"><label for="postcode">Postcode</label><input id="postcode" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{4}" title="4 digit postcode" placeholder="Postcode"></div>
+    <div data-f="phone"><label for="phone">Contact number</label><input id="phone" type="tel" autocomplete="tel" placeholder="04XX XXX XXX"></div>
+    <div data-f="email"><label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="Email"></div>
+    <div data-f="username"><label for="username">Username</label><input id="username" autocomplete="username" placeholder="Enter your username"></div>
+    <div data-f="password"><label for="password">Password</label><input id="password" type="password" minlength="8" placeholder="Enter your password"><button type="button" id="eye">Show</button></div>
+    <button class="main" id="go"></button>
+  </form>
+  <button class="main" id="out" type="button" hidden>Log out</button>
+  <p id="msg" role="status"></p>
+  <div class="links">
+    <button class="link" type="button" data-to="signup">Create account</button>
+    <button class="link" type="button" data-to="login">Log in</button>
+    <button class="link" type="button" data-to="forgot">Forgot password?</button>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Paste your two values from Supabase (Project Settings > API)
+const SUPABASE_URL = 'https://dxxaacrpnmiyomaolzmr.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_c98zyB384h5smnzhIFdIgg_5r1BXiyM';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const $ = id => document.getElementById(id);
+let view = 'signup', recovering = false;
+
+const views = {
+  signup: ['Create account', 'Create account'],
+  login:  ['Log in', 'Log in'],
+  forgot: ['Reset password', 'Send reset'],
+  newpass:['New password', 'Save password'],
+  me:     ['Your account', '']
+};
+
+function fields() {
+  return {
+    signup: ['fullname', 'address1', 'address2', 'city', 'postcode', 'phone', 'email', 'username', 'password'],
+    login: ['username', 'password'],
+    forgot: ['email'],
+    newpass: ['password'],
+    me: []
+  }[view];
+}
+
+function show(next, message = '') {
+  view = next;
+  $('title').textContent = views[view][0];
+  $('go').textContent = views[view][1];
+  $('msg').textContent = message;
+  $('sub').textContent = { signup: 'Tell us where we are working.', login: 'Log in to your KS Services account.' }[view] || '';
+  $('username').placeholder = view === 'login' ? 'Username or email' : 'Choose a username';
+  if (view === 'signup') { $('username').pattern = '(?=.*[A-Za-z])[A-Za-z0-9_]{3,20}'; $('username').title = '3 to 20 letters, numbers or _, with at least one letter'; }
+  else $('username').removeAttribute('pattern');
+  const on = fields();
+  document.querySelectorAll('[data-f]').forEach(el => {
+    const used = on.includes(el.dataset.f);
+    el.hidden = !used;
+    el.querySelector('input').disabled = !used;
+    const i = el.querySelector('input');
+    i.required = used && i.id !== 'address2';
+  });
+  $('password').autocomplete = view === 'login' ? 'current-password' : 'new-password';
+  $('form').hidden = view === 'me';
+  $('out').hidden = view !== 'me';
+  document.querySelectorAll('.link').forEach(b => b.hidden = view === 'me' || view === 'newpass' || b.dataset.to === view);
+}
+
+function signedIn(user) {
+  show('me', 'Signed in as ' + (user.user_metadata.username || user.email));
+}
+
+async function submit() {
+  const password = $('password').value;
+  const who = { email: $('email').value.trim() };
+  const page = location.origin + location.pathname;
+  let res;
+
+  if (view === 'signup') {
+    res = await db.auth.signUp({ ...who, password, options: { emailRedirectTo: page, data: Object.fromEntries(
+      ['username', 'fullname', 'address1', 'address2', 'city', 'postcode', 'email', 'phone'].map(id => [id, $(id).value.trim()])) } });
+    if (res.error) throw res.error;
+    if (res.data.session) return signedIn(res.data.user);
+    return show('login', 'Check your email and click the link to confirm.');
+  }
+  if (view === 'login') {
+    const id = $('username').value.trim();
+    if (id.includes('@')) res = await db.auth.signInWithPassword({ email: id, password });
+    else {
+      const r = await db.functions.invoke('login', { body: { username: id, password } });
+      if (r.error) throw new Error('Wrong username or password.');
+      res = await db.auth.setSession(r.data);
+    }
+    if (res.error) throw res.error;
+    return signedIn(res.data.user);
+  }
+  if (view === 'forgot') {
+    res = await db.auth.resetPasswordForEmail(who.email, { redirectTo: page });
+    if (res.error) throw res.error;
+    return show('login', 'If that email has an account, a reset link is on its way.');
+  }
+  if (view === 'newpass') {
+    res = await db.auth.updateUser({ password });
+    if (res.error) throw res.error;
+    recovering = false;
+    return signedIn(res.data.user);
+  }
+}
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('go').disabled = true;
+  $('msg').textContent = 'Please wait…';
+  try { await submit(); }
+  catch (err) {
+    $('msg').textContent = /database error/i.test(err.message) ? 'Could not create the account. Try a different username.' : err.message;
+  }
+  $('go').disabled = false;
+});
+
+document.querySelectorAll('.link').forEach(b => b.onclick = () => { recovering = false; show(b.dataset.to); });
+$('out').onclick = async () => { await db.auth.signOut(); show('login'); };
+
+$('eye').onclick = () => {
+  const hide = $('password').type === 'text';
+  $('password').type = hide ? 'password' : 'text';
+  $('eye').textContent = hide ? 'Show' : 'Hide';
+};
+
+show('login');
+db.auth.onAuthStateChange((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') { recovering = true; show('newpass'); }
+  else if (event === 'INITIAL_SESSION' && session && !recovering) signedIn(session.user);
+});
+</script>
+</body>
+</html>
