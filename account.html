@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Your account | KS Services</title>
+<title>Your profile | KS Services</title>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=DM+Sans:wght@400;700&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -24,6 +24,8 @@ button{font:inherit;font-weight:700;cursor:pointer}
 .links{text-align:center;margin-top:24px;color:#6b6b6b}
 .link{background:none;border:0;border-bottom:3px solid #8a2be2;margin:8px}
 :focus-visible{outline:3px solid #8a2be2;outline-offset:3px}
+dt{font-weight:700;margin-top:14px}
+dd{padding-bottom:10px;border-bottom:1px solid #ddd;min-height:34px;overflow-wrap:anywhere}
 #msg{margin-top:16px;font-weight:700}
 [hidden]{display:none!important}
 </style>
@@ -45,6 +47,10 @@ button{font:inherit;font-weight:700;cursor:pointer}
     <div data-f="password"><label for="password">Password</label><input id="password" type="password" minlength="8" placeholder="Enter your password"><button type="button" id="eye">Show</button></div>
     <button class="main" id="go"></button>
   </form>
+  <div id="profile" hidden>
+    <dl id="details"></dl>
+    <button class="main" id="change" type="button">Change password</button>
+  </div>
   <button class="main" id="out" type="button" hidden>Log out</button>
   <p id="msg" role="status"></p>
   <div class="links">
@@ -69,7 +75,7 @@ const views = {
   login:  ['Log in', 'Log in'],
   forgot: ['Reset password', 'Send reset'],
   newpass:['New password', 'Save password'],
-  me:     ['Your account', '']
+  me:     ['Your profile', '']
 };
 
 function fields() {
@@ -102,11 +108,26 @@ function show(next, message = '') {
   $('password').autocomplete = view === 'login' ? 'current-password' : 'new-password';
   $('form').hidden = view === 'me';
   $('out').hidden = view !== 'me';
+  $('profile').hidden = view !== 'me';
   document.querySelectorAll('.link').forEach(b => b.hidden = view === 'me' || view === 'newpass' || b.dataset.to === view);
 }
 
-function signedIn(user) {
-  show('me', 'Signed in as ' + (user.user_metadata.username || user.email));
+async function signedIn(user) {
+  show('me');
+  $('details').replaceChildren();
+  const { data: p, error } = await db.from('profiles').select('*').eq('id', user.id).maybeSingle();
+  if (error || !p) $('msg').textContent = 'Could not load all your details.';
+  const rows = {
+    'Username': p?.username, 'Full name': p?.full_name, 'Email': user.email,
+    'Contact number': p?.contact, 'Address line 1': p?.address1, 'Address line 2': p?.address2,
+    'City': p?.city, 'Postcode': p?.postcode
+  };
+  $('details').replaceChildren(...Object.entries(rows).flatMap(([label, value]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = label;
+    dd.textContent = value || '-';
+    return [dt, dd];
+  }));
 }
 
 async function submit() {
@@ -158,6 +179,7 @@ $('form').addEventListener('submit', async e => {
 });
 
 document.querySelectorAll('.link').forEach(b => b.onclick = () => { recovering = false; show(b.dataset.to); });
+$('change').onclick = () => show('newpass');
 $('out').onclick = async () => { await db.auth.signOut(); show('login'); };
 
 $('eye').onclick = () => {
@@ -169,7 +191,7 @@ $('eye').onclick = () => {
 show('login');
 db.auth.onAuthStateChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY') { recovering = true; show('newpass'); }
-  else if (event === 'INITIAL_SESSION' && session && !recovering) signedIn(session.user);
+  else if (event === 'INITIAL_SESSION' && session && !recovering) setTimeout(() => signedIn(session.user));
 });
 </script>
 </body>
