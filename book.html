@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Book a job | KS Services</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=DM+Sans:wght@400;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="/favicon.png">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"DM Sans",Arial,sans-serif;color:#171717;line-height:1.5}
+header{padding:18px 24px}
+header a{color:#5e20a5;text-decoration:none;font:800 22px "Bricolage Grotesque",Arial,sans-serif}
+main{width:min(560px,100% - 40px);margin:24px auto 56px}
+h1{font:800 clamp(34px,9vw,48px)/1.1 "Bricolage Grotesque",Arial,sans-serif;margin-bottom:8px}
+label,legend{display:block;font-weight:700;margin:18px 0 6px}
+input:not([type=checkbox]),select,textarea{width:100%;padding:15px 18px;border:1px solid #ddd;border-radius:14px;font:inherit;background:#fff;color:#171717}
+fieldset{border:0}
+.check{font-weight:400;margin:8px 0;display:flex;gap:10px}
+.check input{width:18px;accent-color:#8a2be2}
+button{width:100%;margin-top:24px;padding:18px;background:#8a2be2;color:#fff;border:0;border-radius:16px;font:700 18px "DM Sans",Arial,sans-serif;cursor:pointer}
+button:disabled{opacity:.6}
+#msg{margin-top:16px;font-weight:700}
+</style>
+</head>
+<body>
+<header><a href="index.html">KS Services</a></header>
+<main>
+  <h1>Book a job</h1>
+  <p>Pick a preferred time. Our staff will email you to confirm it.</p>
+  <form id="form">
+    <label for="name">Full name</label><input id="name" name="name" required maxlength="80" autocomplete="name">
+    <label for="email">Email</label><input id="email" name="email" type="email" required maxlength="120" autocomplete="email">
+    <label for="phone">Contact number</label><input id="phone" name="phone" type="tel" required maxlength="30" autocomplete="tel">
+    <label for="location">Job location</label><input id="location" name="location" required maxlength="200" placeholder="Street address, town, postcode">
+    <fieldset><legend>Services needed</legend>
+      <label class="check"><input type="checkbox" name="service" value="Pressure washing">Pressure washing</label>
+      <label class="check"><input type="checkbox" name="service" value="Lawn mowing">Lawn mowing</label>
+      <label class="check"><input type="checkbox" name="service" value="Hedge trimming and tree removal">Hedge trimming and tree removal</label>
+      <label class="check"><input type="checkbox" name="service" value="Bin washing">Bin washing</label>
+      <label class="check"><input type="checkbox" name="service" value="Green waste removal">Green waste removal</label>
+      <label class="check"><input type="checkbox" name="service" value="Rubbish clean up and tip runs">Rubbish clean up and tip runs</label>
+      <label class="check"><input type="checkbox" name="service" value="Roof gutter cleaning">Roof gutter cleaning</label>
+    </fieldset>
+    <label for="preferred_date">Preferred date</label><input id="preferred_date" name="preferred_date" type="date" required>
+    <label for="time_slot">Preferred time</label><select id="time_slot" name="time_slot" required><option value="">Choose one</option><option>8am to 11am</option><option>11am to 2pm</option><option>2pm to 5pm</option></select>
+    <label for="at_home">Will you be home?</label><select id="at_home" name="at_home" required><option value="">Choose one</option><option>Yes</option><option>No</option><option>Not sure</option></select>
+    <label for="access_notes">How do we get in?</label><input id="access_notes" name="access_notes" maxlength="500" placeholder="Side gate, code, key location">
+    <label for="pets">Any pets on the property?</label><select id="pets" name="pets" required><option value="">Choose one</option><option>No</option><option>Yes</option></select>
+    <label for="details">Anything else?</label><textarea id="details" name="details" rows="4" maxlength="1000"></textarea>
+    <button id="go">Send request</button>
+  </form>
+  <p id="msg" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const SUPABASE_URL = 'https://dxxaacrpnmiyomaolzmr.supabase.co';
+const SUPABASE_KEY = 'YOUR-PUBLISHABLE-KEY';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+
+const d = new Date();
+d.setDate(d.getDate() + 1);
+$('preferred_date').min = d.toLocaleDateString('en-CA');
+
+// Fill in details for logged-in customers
+db.auth.getSession().then(async ({ data: { session } }) => {
+  if (!session) return;
+  const { data: p } = await db.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  const fill = (id, v) => { if (v && !$(id).value) $(id).value = v; };
+  fill('email', session.user.email);
+  if (!p) return;
+  fill('name', p.full_name);
+  fill('phone', p.contact);
+  fill('location', [p.address1, p.address2, p.city, p.postcode].filter(Boolean).join(', '));
+});
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const data = new FormData(e.target);
+  const services = data.getAll('service').join(', ');
+  if (!services) return $('msg').textContent = 'Please choose at least one service.';
+  const row = Object.fromEntries(data);
+  delete row.service;
+  row.services = services;
+  $('go').disabled = true;
+  $('msg').textContent = 'Sending…';
+  const { error } = await db.from('bookings').insert(row);
+  $('go').disabled = false;
+  if (error) return $('msg').textContent = 'Sorry, that did not send. Please call or email us.';
+  e.target.reset();
+  $('msg').textContent = 'Request received. We will email you to confirm your time.';
+});
+</script>
+</body>
+</html>
