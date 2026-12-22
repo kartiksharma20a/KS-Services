@@ -87,7 +87,7 @@ $('form').addEventListener('submit', async e => {
   $('msg').textContent = 'Sending…';
   const { error } = await db.from('bookings').insert(row);
   $('go').disabled = false;
-  if (error) return $('msg').textContent = 'Sorry, that did not send. Please call or email us.';
+  if (error) return $('msg').textContent = 'Error: ' + error.message;
   e.target.reset();
   $('msg').textContent = 'Request received. We will email you to confirm your time.';
 });
