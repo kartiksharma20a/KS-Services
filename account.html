@@ -114,6 +114,15 @@ function show(next, message = '') {
 }
 
 async function signedIn(user) {
+    if (user.app_metadata?.role === 'staff' && !document.getElementById('staffLink')) {
+    const a = document.createElement('a');
+    a.id = 'staffLink';
+    a.href = 'staff.html';
+    a.textContent = 'Open staff dashboard';
+    a.className = 'main';
+    a.style.cssText = 'display:block;text-align:center;text-decoration:none';
+    document.getElementById('profile').prepend(a);
+  }
   show('me');
   $('details').replaceChildren();
   const { data: p, error } = await db.from('profiles').select('*').eq('id', user.id).maybeSingle();
