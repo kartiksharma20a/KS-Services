@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Staff dashboard | KS Services</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;margin:0;padding:20px;color:#1c1530;line-height:1.5}
+h1{color:#8a2be2;margin-top:0}
+input,button{font:inherit;padding:9px 14px;border:1px solid #c9bfdc;border-radius:8px}
+button{background:#8a2be2;border-color:#8a2be2;color:#fff;cursor:pointer;margin:2px}
+button.red{background:#c62828;border-color:#c62828}
+#dash{max-width:760px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.bar button{border-radius:999px;background:transparent;color:inherit}
+.bar button[aria-pressed=true]{background:#8a2be2;color:#fff}
+#search{width:100%;margin-bottom:12px}
+details{border:1px solid #c9bfdc;border-radius:14px;padding:14px 16px;margin-bottom:10px;overflow-wrap:anywhere}
+summary{cursor:pointer}
+summary b{font-size:17px}
+summary span{display:block;font-size:14px;opacity:.75}
+dl{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;margin:14px 0}
+dt{font-weight:700}
+dd{margin:0}
+#msg{font-weight:700}
+[hidden]{display:none!important}
+</style>
+<script src="theme.js"></script>
+</head>
+<body>
+<h1>KS Services staff</h1>
+<form id="login">
+  <input id="email" type="email" placeholder="Staff email" required>
+  <input id="password" type="password" placeholder="Password" required>
+  <button>Log in</button>
+</form>
+<p id="msg" role="status"></p>
+<div id="dash" hidden>
+  <div class="bar">
+    <button id="showBookings">Requests</button>
+    <button id="showAccounts">Accounts</button>
+    <button id="refresh">Refresh</button>
+    <button id="out">Log out</button>
+  </div>
+  <div class="bar" id="filters"></div>
+  <input id="search" type="search" placeholder="Search name, email, address…">
+  <div id="list"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const SUPABASE_URL = 'https://dxxaacrpnmiyomaolzmr.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_c98zyB384h5smnzhIFdIgg_5r1BXiyM';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+let data, tab = 'bookings';
+
+async function call(action, id) {
+  const r = await db.functions.invoke('staff', { body: { action, id } });
+  if (!r.error) return r.data;
+  const info = await r.error.context?.json?.().catch(() => null);
+  throw new Error(info?.error || r.error.message);
+}
+
+async function load() {
+  $('msg').textContent = 'Loading…';
+  try {
+    data = await call('list');
+    $('login').hidden = true;
+    $('dash').hidden = false;
+    $('msg').textContent = '';
+    render();
+  } catch (e) { $('msg').textContent = e.message; }
+}
+
+function button(text, action, id, warning) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  if (warning) b.className = 'red';
+  b.onclick = async () => {
+    if (warning && !confirm(warning)) return;
+    b.disabled = true;
+    try { await call(action, id); await load(); }
+    catch (e) { $('msg').textContent = e.message; b.disabled = false; }
+  };
+  return b;
+}
+
+let filter = 'All';
+
+function statusOf(x) {
+  if (tab === 'bookings') return x.status[0].toUpperCase() + x.status.slice(1);
+  return x.staff ? 'Staff' : x.blocked ? 'Blocked' : x.confirmed ? 'Active' : 'Unconfirmed';
+}
+
+// Text is added with textContent only, so form entries can never run as code
+function el(tag, ...content) {
+  const node = document.createElement(tag);
+  node.append(...content);
+  return node;
+}
+
+function card(x) {
+  const accounts = tab === 'accounts';
+  const title = accounts ? (x.full_name || x.email) : x.name + ' · ' + x.services;
+  const sub = accounts ? statusOf(x) + ' · ' + x.email : statusOf(x) + ' · ' + x.preferred_date + ', ' + x.time_slot;
+  const rows = accounts
+    ? { Username: x.username, Email: x.email, Phone: x.contact,
+        Address: [x.address1, x.address2, x.city, x.postcode].filter(Boolean).join(', '),
+        Joined: new Date(x.created).toLocaleDateString('en-AU') }
+    : { Email: x.email, Phone: x.phone, Location: x.location, Services: x.services,
+        Home: x.at_home, Access: x.access_notes, Pets: x.pets, Details: x.details,
+        Sent: new Date(x.created_at).toLocaleString('en-AU') };
+  const dl = el('dl', ...Object.entries(rows).flatMap(([k, v]) => [el('dt', k), el('dd', v || '-')]));
+  const actions = !accounts
+    ? [button('Confirm', 'confirm', x.id), button('Cancel', 'cancel', x.id, 'Cancel this request?')]
+    : x.staff ? []
+    : [button(x.blocked ? 'Unblock' : 'Block', x.blocked ? 'unblock' : 'block', x.id),
+       button('Delete', 'delete', x.id, 'Permanently delete ' + x.email + '?')];
+  return el('details', el('summary', el('b', title), el('span', sub)), dl, ...actions);
+}
+
+function render() {
+  const names = tab === 'bookings' ? ['All', 'New', 'Confirmed', 'Cancelled'] : ['All', 'Active', 'Unconfirmed', 'Blocked'];
+  $('filters').replaceChildren(...names.map(name => {
+    const b = el('button', name + ' (' + data[tab].filter(x => name === 'All' || statusOf(x) === name).length + ')');
+    b.setAttribute('aria-pressed', name === filter);
+    b.onclick = () => { filter = name; render(); };
+    return b;
+  }));
+  $('showBookings').setAttribute('aria-pressed', tab === 'bookings');
+  $('showAccounts').setAttribute('aria-pressed', tab === 'accounts');
+  const term = $('search').value.trim().toLowerCase();
+  const shown = data[tab].filter(x => (filter === 'All' || statusOf(x) === filter)
+    && (!term || Object.values(x).join(' ').toLowerCase().includes(term)));
+  $('list').replaceChildren(...(shown.length ? shown.map(card) : [el('p', 'Nothing to show.')]));
+}
+
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await db.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+  if (error) return $('msg').textContent = error.message;
+  load();
+};
+$('showBookings').onclick = () => { tab = 'bookings'; filter = 'All'; render(); };
+$('showAccounts').onclick = () => { tab = 'accounts'; filter = 'All'; render(); };
+$('search').oninput = render;
+$('refresh').onclick = load;
+$('out').onclick = async () => { await db.auth.signOut(); location.reload(); };
+db.auth.getSession().then(({ data: { session } }) => { if (session) load(); });
+</script>
+</body>
+</html>
